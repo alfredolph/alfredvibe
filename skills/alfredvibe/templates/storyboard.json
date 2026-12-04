@@ -1,0 +1,24 @@
+{
+  "_说明": "段=镜，一一对应。每镜六个字段缺一不可，见 references/02-storyboard.md",
+  "preset": "universal",
+  "size": [1080, 1920],
+  "fps": 30,
+  "shots": [
+    {
+      "id": "S01",
+      "segment": "S01",
+      "intent": "这一镜要让观众明白什么（一句话）",
+      "hook": "第一眼看到的东西",
+      "subject": "主体是什么，放在哪个区（钩子带/主体区/字幕带）",
+      "motion": "主体怎么动：入场 → 推进 → 收束",
+      "subtitle": ["字幕卡 1（原文，不改字）", "字幕卡 2"],
+      "beat": [
+        { "id": "S01-b1", "at": 0.0, "what": "数字砸下来" },
+        { "id": "S01-b2", "at": 2.4, "what": "折线开始画" }
+      ],
+      "start": 0.0,
+      "end": 6.5,
+      "split_approved": false
+    }
+  ]
+}
