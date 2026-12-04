@@ -1,109 +1,102 @@
 # alfredvibe
 
-VIBE 知识大赏竖屏代码片流水线。**用户给文案，你出片；文案几段就是几个分镜；一个字都不改。**
+面向 VIBE 知识大赏的竖屏知识短片技能。输入一段现成文案，输出一条 9:16、1080×1920、30fps、带配音与字幕的代码渲染短片。
 
-## 从哪来
+一期内容的组织方式：文案切成几段，就对应几个分镜，按段落顺序推进。
 
-把 [vibe-knowledge](https://github.com/andyhuo520/vibe-knowledge)（Vibe 知识大赏，MIT）的东西搬过来，按用户要求裁剪。**冲突一律以用户要求为准**：
+## 能力
 
-| vibe-knowledge 的做法 | 用户的要求 | 本技能的定法 |
-|---|---|---|
-| 自己选题 → 查证 → 写稿（流水线前三段） | 用户给现成文案 | **删掉**选题/查证/写稿。第 1 步只做分段 + 逐字校验，改一个字就 FAIL |
-| 6 种脚本母版决定拍数与结构 | 文案几段就几个分镜 | 拍数由**段数**决定；母版降级成"镜内怎么讲"的参考 |
-| 44 套风格库，推荐 3 套 + 让用户选风格和档位 | 照他的来 | **整库搬进来**（`assets/styles/`，44 套 STYLE.md + still.jpg），推荐 3 套、让用户选风格、再选档位 |
-| 默认 16:9 / 1080p60 | 9:16 / 1080P / 30 帧 | 写死 1080×1920@30，不做 60 |
-| 小米 MiMo 克隆音色 | Breeze TTS 2，要 key，四个角色试听 | 换引擎；情绪统一、只换角色，同段试听，用户选完才出全文 |
-| 强制固定 BGM（vibe-bgm.m4a） | 没提 | 不强制。有 BGM 时比人声低 10 dB，没有就不加 |
-| cine 引擎（three.js 逐帧 `seek(t)`） | 用这个引擎，和代码视频不冲突 | **照用 cine**。只把它从 1920×1080@60 竖屏化成 1080×1920@30（7 处补丁，见 `references/06-render.md`） |
-| 三次确认 | 分步骤做、多问 | **四个**门：分段与分镜 / 风格与档位 / 选声 / 样片 |
-| 发布包（标题、话题、封面） | 没提 | 砍掉，不在本技能范围 |
-
-保留下来的核心：**代码逐帧渲染、旁白驱动时间、画面给关键词而不是整句、44 套风格库**。
+| 能力 | 说明 |
+| --- | --- |
+| 文案成片 | 段落切分与文本校验，字幕按语义停顿切卡，与配音逐句对齐 |
+| 视觉风格 | 44 套风格库，八个家族；按文案推荐三套，附样片供选 |
+| 制作档位 | 基础档纯代码绘制；增强档在关键镜头引入 AI 生成图像 |
+| 配音 | Breeze TTS 2，四个角色试听，情绪全片统一，选定后生成全文 |
+| 渲染 | cine 引擎（three.js + DOM）逐帧计算，1080×1920@30，可定点重出 |
+| 安全区 | 按抖音界面遮挡设定边界，字幕固定在底部安全带 |
+| 自检 | 分辨率、帧率、帧数、时长、音轨、峰值、黑场、安全区逐项校验 |
 
 ## 环境
 
-**做视频才装，只改技能不用装。**
-
-| 依赖 | 用途 | 装法 |
-|---|---|---|
-| Python 3.10+ | 分段/选风格/安全区/配音/质检（只用标准库） | 系统自带 |
-| ffmpeg / ffprobe | 编码、混音、联络表、峰值 | 在 PATH 即可 |
+| 依赖 | 用途 | 安装 |
+| --- | --- | --- |
+| Python 3.10+ | 分段、选风格、安全区、配音、质检（仅标准库） | 系统自带 |
+| ffmpeg / ffprobe | 编码、混音、联络表、峰值检测 | 加入 PATH |
 | cine 环境 | 录制与混音 | `python -m venv ~/.venvs/cine` → `pip install numpy scipy pillow playwright` → `playwright install chromium-headless-shell` |
 
-cine 引擎已随技能带一份：`assets/cine/`（1.2MB）。首次录制会自动复制到系列目录，不会动技能里那份原件。
+渲染引擎随技能提供，位于 `assets/cine/`，首次录制时复制到系列目录。
 
 ## 一期怎么跑
 
 ```bash
 SK=~/.workbuddy-ai/skills/alfredvibe
-S=<系列目录>; L=$S/lessons/07/build
+S=<系列目录>; L=$S/lessons/01/build
 
-python "$SK/scripts/split_script.py" copy.txt --out "$L"          # 1 分段 + 逐字校验
-python "$SK/scripts/pick_style.py" --file "$L/copy.txt"           # 2 推荐 3 套风格（带样图）
-python "$SK/scripts/breeze_tts2.py" audition --segments "$L/segments.json" --out "$L"   # 3 四角色试听（情绪统一）
-python "$SK/scripts/breeze_tts2.py" say --segments "$L/segments.json" --out "$L" --voice <id>  # 4 全文配音
-python "$SK/scripts/record_vertical.py" 07 --still 3.2            # 5 竖屏静帧确认
-python "$SK/scripts/record_vertical.py" 07                        # 7 录画面
-$CINE_PY cine/tools/finish.py 07                                  #   混音
-python "$SK/scripts/qa.py" "$L/lesson07.mp4" --expect <秒> --layout "$L/layout.json" -o "$L/qa"
+python "$SK/scripts/split_script.py" copy.txt --out "$L"
+python "$SK/scripts/pick_style.py" --file "$L/copy.txt"
+python "$SK/scripts/breeze_tts2.py" audition --segments "$L/segments.json" --out "$L" --emotion 克制陈述
+python "$SK/scripts/breeze_tts2.py" say --segments "$L/segments.json" --out "$L" --voice <voice_id>
+python "$SK/scripts/record_vertical.py" 01 --still 3.2
+python "$SK/scripts/record_vertical.py" 01
+$CINE_PY cine/tools/finish.py 01
+python "$SK/scripts/qa.py" "$L/lesson01.mp4" --expect <秒> --layout "$L/layout.json" -o "$L/qa"
 ```
 
-## Breeze TTS 2 的两种接法
+## 配音服务接入
 
-| 类型 | 基址 | 鉴权 | 备注 |
-|---|---|---|---|
-| `hosted` 官方托管 | `https://api.breeze.blue/v1` | 头 `xi-api-key` | `preview_count` 单次 1–3，所以四个候选发四次 |
-| `local` 自托管 | `http://127.0.0.1:7860` | 一般不需要 | `POST /v1/audio/speech` 返回 24k 单声道 s16le 流，脚本自动包成 WAV |
+| 类型 | 基址 | 鉴权 | 说明 |
+| --- | --- | --- | --- |
+| 官方托管 | `https://api.breeze.blue/v1` | 请求头 `xi-api-key` | 语音设计单次返回 1–3 个试听，四个候选分四次请求 |
+| 自托管 | `http://127.0.0.1:7860` | 无需鉴权 | `POST /v1/audio/speech` 返回 24k 单声道 s16le 流，脚本封装为 WAV |
 
-**官方字段名以当期文档为准。** 请求体模板在 `~/.alfredvibe/breeze_payloads.json`，对不上改那个文件，不改脚本。key 存 `~/.alfredvibe/breeze.env`，不打印、不进交付包。
+请求体模板位于 `~/.alfredvibe/breeze_payloads.json`，可随服务版本调整。密钥存放于 `~/.alfredvibe/breeze.env`，不写入日志与交付文件。
 
-## 已实测 / 未实测
+## 验证状态
 
-**实测过**（在本机真跑）：
+已在本机验证：
 
-- 分段与逐字校验：4 段 82 字，切完拼回去与原文完全一致
-- 风格推荐：`商鞅变法` → 古风（命中 3 个词）；`复利` → 象形统计 / 星空光点 / 深色数学
-- 竖屏补丁：7 处全部命中，备份生成，二次运行报"已打过"（幂等），`--check` 不落盘
-- 成片闸门：故意放 `.mock.wav` 能正确 FAIL；规格/帧数/峰值/黑帧/安全区叠加图全通
+- 段落切分与文本校验：4 段 82 字，拼接结果与原文一致
+- 风格推荐：按关键词命中返回三套，同一家族不超过两套
+- 竖屏补丁：七处改动全部命中，生成备份，重复执行幂等
+- 成片自检：规格、帧数、峰值、黑场、安全区逐项判定，异常可拦截
 
-**没实测**（环境没装，做视频时验）：
+待验证（需安装渲染环境后确认）：
 
-- `record_vertical.py` 真正跑一遍录制（要 playwright + numpy + GPU）
-- `finish.py` 混音后是否仍是 1080×1920 —— 它按横屏写的，可能要跟着调
-- Breeze 官方托管的字段名（`voice_description` / `preview_count` / `voice_name`），首次接通用 `check` + 10 秒短试听验
+- 整片录制：`record_vertical.py` 的完整录制流程
+- 混音输出：`finish.py` 处理后是否保持 1080×1920
+- 官方托管接口的字段名，首次接入建议先跑 `check` 与一段 10 秒试听
 
-**已知缺件**：上游仓库不带 `cine/fonts/`（NotoSansSC-VF / Geist / GeistMono），缺了会退回系统字体，排版和样片有差别。
-
-**平台安全区**是保守值，不是真机实测。默认按抖音（`douyin`），被挡就把对应边再内缩 40px，改 `scripts/safe_area.py` 的 `PRESETS`。
+引擎的字体文件需自行放入 `cine/fonts/`，缺失时回退系统字体，排版与样片会有差异。
 
 ## 目录
 
 ```
-SKILL.md              主入口：铁律 + 八步 + 四个门
+SKILL.md              技能主入口
 references/
-  01-intake.md        接稿分段：一字不改，怎么切
-  02-storyboard.md    一段一镜，竖屏三段式构图
-  03-safe-area.md     1080×1920 的三个框与各平台预设
-  04-breeze-tts2.md   key、四角色、情绪、时间戳
-  05-visual-language.md  44 套风格怎么推荐、档位、16:9→9:16
-  06-render.md        cine 契约、竖屏补丁、录制
-  07-qa.md            闸门：量什么、不过怎么办
-  08-pitfalls.md      踩坑对照表
+  01-intake.md        段落切分与文本校验
+  02-storyboard.md    分镜结构与竖屏构图
+  03-safe-area.md     安全区边界与平台预设
+  04-breeze-tts2.md   配音接入、角色试听、时间轴
+  05-visual-language.md  风格库、档位、竖屏重排
+  06-render.md        渲染契约与竖屏录制
+  07-qa.md            成片自检
+  08-pitfalls.md      常见问题对照
 assets/
-  styles/             44 套风格（catalog.json + STYLE.md + still.jpg）
-  cine/               cine 引擎副本（1.2MB）
+  styles/             44 套风格（catalog.json、STYLE.md、样片）
+  cine/               渲染引擎
 templates/
-  storyboard.json     分镜六字段
+  storyboard.json     分镜模板
 scripts/
-  split_script.py     分段 + 逐字校验
-  pick_style.py       按文案推荐 3 套风格
-  safe_area.py        安全区参考图 + 越界校验
-  breeze_tts2.py      check / audition / say
-  record_vertical.py  竖屏补丁 + 静帧 + 录制
-  qa.py               成片闸门
+  split_script.py     段落切分与校验
+  pick_style.py       风格推荐
+  safe_area.py        安全区参考图与越界校验
+  breeze_tts2.py      配音服务接入
+  record_vertical.py  竖屏录制
+  qa.py               成片自检
 ```
 
-## 许可
+## 许可与致谢
 
-- 风格库、cine 引擎、STYLE.md 来自 vibe-knowledge（MIT），版权归原作者。
-- Breeze TTS 2 开源权重与自托管输出受**研究/非商业**许可约束；商用投放前自行确认托管服务条款，不要替用户判断"应该没事"。
+`assets/styles/` 与 `assets/cine/` 来自 [vibe-knowledge](https://github.com/andyhuo520/vibe-knowledge)，MIT 许可，版权归原作者所有。
+
+Breeze TTS 2 的开源权重与自托管输出适用研究与非商业许可，商用投放请参考所使用服务的条款。
